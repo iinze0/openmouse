@@ -92,6 +92,7 @@ const WRITE = {
 } as const;
 
 const DEBOUNCE_MAX_MS = 15;
+const SLEEP_SECONDS: readonly number[] = [30, 60, 120, 300, 600, 1800];
 const NOTIFY_REPORT_ID = 4;
 const NOTIFY_DEBOUNCE_MS = 200;
 const NOTIFY_KINDS = new Set([0x03, 0x06, 0x08]);
@@ -102,6 +103,8 @@ export interface WLMouseDpiStage {
 }
 
 export class WLMouseHidClient {
+  readonly canDisableSleep = true;
+
   private queue: Promise<unknown> = Promise.resolve();
   private readonly staticReads = new Map<string, Promise<Uint8Array | null>>();
   private lastStatus: MouseStatus | null = null;
@@ -174,6 +177,14 @@ export class WLMouseHidClient {
   displayName(): string {
     const known = WLMOUSE_PRODUCTS.get(this.device.productId);
     return known ? `WLmouse ${known.name}` : this.device.productName || "WLmouse";
+  }
+
+  getSleepOptions(): readonly number[] {
+    return SLEEP_SECONDS;
+  }
+
+  getDebounceMaxMs(): number {
+    return DEBOUNCE_MAX_MS;
   }
 
   maxPollingRateHz(): number | null {
@@ -276,6 +287,7 @@ export class WLMouseHidClient {
     if (confirmed !== pollingRateHz) {
       throw new Error(`The mouse kept ${confirmed} Hz instead of ${pollingRateHz} Hz.`);
     }
+    this.patch({ pollingRateHz: confirmed });
     return confirmed;
   }
 
@@ -287,25 +299,27 @@ export class WLMouseHidClient {
     if (confirmed !== value) {
       throw new Error(`The mouse kept a ${String(confirmed).toLowerCase()} lift-off distance instead of ${value.toLowerCase()}.`);
     }
+    this.patch({ liftOffDistance: confirmed });
     return confirmed;
   }
 
   async setAngleSnapping(enabled: boolean): Promise<boolean> {
-    return await this.setFlag(WRITE.angleSnapping, READ.angleSnapping, enabled, "angle snapping");
+    return await this.setFlag(WRITE.angleSnapping, READ.angleSnapping, enabled, "angleSnapping", "angle snapping");
   }
 
   async setMotionSync(enabled: boolean): Promise<boolean> {
-    return await this.setFlag(WRITE.motionSync, READ.motionSync, enabled, "Motion Sync");
+    return await this.setFlag(WRITE.motionSync, READ.motionSync, enabled, "motionSync", "Motion Sync");
   }
 
   async setRippleControl(enabled: boolean): Promise<boolean> {
-    return await this.setFlag(WRITE.rippleControl, READ.rippleControl, enabled, "ripple control");
+    return await this.setFlag(WRITE.rippleControl, READ.rippleControl, enabled, "rippleControl", "ripple control");
   }
 
   private async setFlag(
     command: number,
     read: WLMouseRequest,
     enabled: boolean,
+    field: "angleSnapping" | "motionSync" | "rippleControl",
     label: string,
   ): Promise<boolean> {
     await this.write(PAGE.profile, command, [enabled ? 1 : 0]);
@@ -313,6 +327,7 @@ export class WLMouseHidClient {
     if (confirmed !== enabled) {
       throw new Error(`The mouse left ${label} ${confirmed ? "on" : "off"}.`);
     }
+    this.patch({ [field]: confirmed });
     return confirmed;
   }
 
@@ -325,6 +340,7 @@ export class WLMouseHidClient {
     if (confirmed !== milliseconds) {
       throw new Error(`The mouse kept ${confirmed} ms of debounce instead of ${milliseconds} ms.`);
     }
+    this.patch({ debounceMs: confirmed });
     return confirmed;
   }
 
@@ -338,6 +354,7 @@ export class WLMouseHidClient {
     if (confirmed !== seconds) {
       throw new Error(`The mouse kept a ${confirmed} second sleep timeout instead of ${seconds} seconds.`);
     }
+    this.patch({ sleepTimeout: this.decodeSleepTimeout(reply) });
     return confirmed;
   }
 
@@ -359,12 +376,17 @@ export class WLMouseHidClient {
     if (!confirmed || confirmed.x !== dpi || confirmed.y !== dpiY) {
       throw new Error(`The mouse kept ${confirmed ? confirmed.x.toLocaleString() : "an unknown"} DPI instead of ${dpi.toLocaleString()}.`);
     }
+    this.patch({ dpi: confirmed.x, dpiY: confirmed.y });
     return confirmed.x;
   }
 
   private async write(page: number, command: number, values: readonly number[]): Promise<void> {
     const args = [PROFILE, ...values];
     await this.request({ target: TARGET.mouse, page, command, length: args.length, args });
+  }
+
+  private patch(changes: Partial<MouseStatus>): void {
+    if (this.lastStatus) this.lastStatus = { ...this.lastStatus, ...changes };
   }
 
   private stageIndex(reported: number, count: number): number {
