@@ -141,7 +141,7 @@ export function AppSidebar({
     <aside className={`om-sidebar${collapsed ? " is-collapsed" : ""}`}>
       <div className="om-sidebar-head">
         <a className="om-brand" href={OPENMOUSE_URL} target="_blank" rel="noreferrer" title={displayText(locale, "openmouse.app")}>
-          <img className="om-brand-mark" src="/logo.png" alt="" width={14} height={21} />
+          <img className="om-brand-mark" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={14} height={21} />
           <span className="om-brand-text">
             <span className="om-brand-name">OpenMouse</span>
             <span className="om-brand-build">{displayText(locale, snapshot.buildLabel)}</span>

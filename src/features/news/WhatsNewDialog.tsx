@@ -40,7 +40,7 @@ export function WhatsNewDialog({ open, onClose, locale = "en" }: {
           <button className="om-icon-btn" type="button" onClick={onClose} aria-label={t(locale, "common.close")}>×</button>
         </header>
         <div className="om-dialog-body">
-          <img className="standalone-brand" src="/logo.png" alt="" width={28} height={42} />
+          <img className="standalone-brand" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={28} height={42} />
           <p className="whatsnew-body">{t(locale, "wn.body")}</p>
         </div>
         <div className="om-dialog-foot">
